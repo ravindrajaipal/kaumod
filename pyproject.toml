@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kaumod"
 version = "1.0.1"
-description = "KAUMOD — Autonomous Cognitive Execution Engine (pure Python standard library)"
+description = "KAUMOD — Autonomous Cognitive Execution Engine"
 requires-python = ">=3.8"
 dependencies = []
 
@@ -17,7 +17,8 @@ apex = "apex_standalone:main"
 py-modules = ["apex_standalone"]
 
 [tool.setuptools.packages.find]
-include = ["apex_core*"]
+where = ["."]
+include = ["apex_core", "apex_core.*"]
 
 [tool.setuptools.package-data]
 "apex_core" = ["version.json"]
