@@ -9488,7 +9488,7 @@ class OSCommandTool(BaseTool):
         if not isinstance(cmd, str) or not cmd.strip():
             return {"success": False, "error": "A non-empty command string is required."}
         if len(cmd) > 512 or self._DESTRUCTIVE_RE.search(cmd):
-            return {"success": False, "error": "Command rejected by security policy."}
+            return {"success": False, "error": "Security Violation: command blocked by security policy."}
         try:
             argv = shlex.split(cmd, posix=(os.name != "nt"))
         except ValueError:
