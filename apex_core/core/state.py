@@ -26,7 +26,7 @@ _VALID_STEP_STR_TRANSITIONS: Dict[str, frozenset] = {
 _VALID_STEP_STATUS_SET: frozenset = frozenset(_VALID_STEP_STR_TRANSITIONS.keys())
 
 
-@dataclass(slots=True)
+@dataclass
 class ExecutionStep:
     step_id: int
     action: str
