@@ -135,7 +135,7 @@ class ApexHTTPHandler(http.server.SimpleHTTPRequestHandler):
             result = loop.run_until_complete(orchestrator.process_command(command.strip()))
             self._send_json(result)
         except Exception:
-            self.log_error("Command processing failed", exc_info=True)
+            self.log_error("Command processing failed")
             self._send_json({"error": "Command processing failed"}, status=500)
         finally:
             pending = asyncio.all_tasks(loop)
@@ -229,7 +229,7 @@ class ApexHTTPHandler(http.server.SimpleHTTPRequestHandler):
                     "status": report.status,
                 })
             except Exception:
-                self.log_error("Benchmark execution failed", exc_info=True)
+                self.log_error("Benchmark execution failed")
                 return self._send_json({"error": "Benchmark execution failed"}, status=500)
             finally:
                 asyncio.set_event_loop(None)
@@ -240,7 +240,7 @@ class ApexHTTPHandler(http.server.SimpleHTTPRequestHandler):
                 result = ProactiveAgent(orchestrator).run_autonomous_audit()
                 return self._send_json(result)
             except Exception:
-                self.log_error("Autonomous audit failed", exc_info=True)
+                self.log_error("Autonomous audit failed")
                 return self._send_json({"error": "Autonomous audit failed"}, status=500)
         if route in ("/", "/index.html"):
             self.path = "/index.html"
@@ -264,8 +264,8 @@ class _ThreadingHTTPServer(socketserver.ThreadingTCPServer):
 
 
 def start_ui_server():
-    if not _is_loopback_address(HOST):
-        raise ValueError("APEX_HOST must be a loopback IP (127.0.0.1 or ::1). Remote exposure is disabled.")
+    if not _is_loopback_address(HOST) or ipaddress.ip_address(HOST).version != 4:
+        raise ValueError("APEX_HOST must be an IPv4 loopback IP (127.0.0.1). Remote exposure is disabled.")
     with _ThreadingHTTPServer((HOST, PORT), ApexHTTPHandler) as httpd:
         print("[KAUMOD UI] Local-only server at http://" + HOST + ":" + str(PORT))
         httpd.serve_forever()
