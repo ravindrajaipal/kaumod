@@ -22,6 +22,7 @@ import io
 import shutil
 import platform
 import subprocess
+import shlex
 import asyncio
 import ast
 import traceback
@@ -9469,6 +9470,7 @@ class ToolRegistry:
 REGISTRY = ToolRegistry()
 
 class OSCommandTool(BaseTool):
+    """Restricted read-only command runner; shell interpretation is never enabled."""
     DESTRUCTIVE_PATTERNS = [
         r"\brm\s+-(?:r|f|rf|fr)\s+/(?:\s|$|\*)",
         r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
@@ -9480,16 +9482,66 @@ class OSCommandTool(BaseTool):
         r">\s*/dev/(?:sd[a-z]|nvme\d|vd[a-z])",
         r"\b(?:reboot|shutdown|init\s+0|poweroff)\b"
     ]
-    _DESTRUCTIVE_RE = re.compile("|".join(f"(?:{p})" for p in DESTRUCTIVE_PATTERNS))
+    _DESTRUCTIVE_RE = re.compile("|".join(DESTRUCTIVE_PATTERNS))
+    _READ_ONLY = frozenset(("pwd", "whoami", "hostname", "uname", "uptime", "df", "free", "ps", "ls"))
 
-    def __init__(self): super().__init__("os_command", "Executes shell commands.")
+    def __init__(self):
+        super().__init__("os_command", "Runs restricted read-only diagnostic commands without a shell.")
+
     def execute(self, **kwargs):
         cmd = kwargs.get("command")
-        if not cmd: return {"success": False, "error": "Missing command"}
-        if self._DESTRUCTIVE_RE.search(cmd) is not None:
-            return {"success": False, "error": "Security Violation: Destructive command pattern detected and blocked by policy."}
-        res = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=15)
-        return {"success": res.returncode == 0, "stdout": res.stdout, "stderr": res.stderr}
+        if not isinstance(cmd, str) or not cmd.strip():
+            return {"success": False, "error": "A non-empty command string is required."}
+        if len(cmd) > 512:
+            return {"success": False, "error": "Command exceeds the size limit."}
+        if self._DESTRUCTIVE_RE.search(cmd):
+            return {"success": False, "error": "Security Violation: command blocked by security policy."}
+        try:
+            argv = shlex.split(cmd, posix=(os.name != "nt"))
+        except ValueError:
+            return {"success": False, "error": "Malformed command arguments."}
+        if not argv:
+            return {"success": False, "error": "Empty command."}
+        executable = os.path.basename(argv[0]).lower()
+        if executable in self._READ_ONLY:
+            allowed = len(argv) == 1
+        elif executable in ("echo", "printf"):
+            allowed = len(argv) >= 2
+        elif executable in ("python", "python3", "python.exe", "python3.exe"):
+            allowed = argv[1:] == ["--version"]
+        elif executable == "git":
+            allowed = tuple(argv[1:]) in {
+                ("status",), ("status", "--short"), ("diff",), ("diff", "--stat"),
+                ("log", "-1", "--oneline"), ("branch", "--show-current"),
+                ("rev-parse", "--show-toplevel"),
+            }
+        else:
+            allowed = False
+        if not allowed:
+            return {"success": False, "error": "Command or arguments are not in the read-only allowlist."}
+        try:
+            timeout = max(1, min(int(kwargs.get("timeout", 10)), 15))
+            env = {
+                key: value for key, value in os.environ.items()
+                if not any(secret in key.upper() for secret in ("TOKEN", "SECRET", "PASSWORD", "API_KEY", "CREDENTIAL"))
+            }
+            env["GIT_PAGER"] = "cat"
+            env["PAGER"] = "cat"
+            result = subprocess.run(
+                argv, shell=False, capture_output=True, text=True, timeout=timeout,
+                stdin=subprocess.DEVNULL, close_fds=True, env=env,
+            )
+            return {
+                "success": result.returncode == 0,
+                "returncode": result.returncode,
+                "stdout": result.stdout[:20000],
+                "stderr": result.stderr[:5000],
+            }
+        except subprocess.TimeoutExpired:
+            return {"success": False, "error": "Command timed out."}
+        except (OSError, TypeError, ValueError) as exc:
+            return {"success": False, "error": str(exc)}
+
 
 class TelemetryTool(BaseTool):
     def __init__(self):
@@ -17653,7 +17705,12 @@ from dataclasses import dataclass, field
 import collections
 from typing import Callable
 
-@dataclass(slots=True)
+
+def _dataclass_slots(cls):
+    return dataclass(slots=True)(cls) if sys.version_info >= (3, 10) else dataclass(cls)
+
+
+@_dataclass_slots
 class CognitiveStep:
     step_index: int
     thought: str
@@ -19076,7 +19133,7 @@ class ReActReflexionEngine:
                     new_params[k] = float(v)
         return reflection, new_params
 
-@dataclass(slots=True)
+@_dataclass_slots
 class DAGNode:
     node_id: str
     tool_name: str

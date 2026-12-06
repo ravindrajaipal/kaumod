@@ -1,9 +1,14 @@
 import time
 import json
 import os
+import sys
 from enum import Enum
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, Set
+
+
+def _dataclass_slots(cls):
+    return dataclass(slots=True)(cls) if sys.version_info >= (3, 10) else dataclass(cls)
 
 
 class StepStatus(str, Enum):
@@ -26,7 +31,7 @@ _VALID_STEP_STR_TRANSITIONS: Dict[str, frozenset] = {
 _VALID_STEP_STATUS_SET: frozenset = frozenset(_VALID_STEP_STR_TRANSITIONS.keys())
 
 
-@dataclass(slots=True)
+@_dataclass_slots
 class ExecutionStep:
     step_id: int
     action: str

@@ -4,6 +4,8 @@ import time
 import json
 import re
 import asyncio
+import sys
+import collections
 from collections import OrderedDict, deque
 from typing import Dict, Any, List, Optional, Tuple
 from apex_core.core.event_bus import EVENT_BUS, EventTopic
@@ -580,7 +582,12 @@ from dataclasses import dataclass, field
 import collections
 from typing import Callable
 
-@dataclass(slots=True)
+
+def _dataclass_slots(cls):
+    return dataclass(slots=True)(cls) if sys.version_info >= (3, 10) else dataclass(cls)
+
+
+@_dataclass_slots
 class CognitiveStep:
     """Represents a single ReAct step in an autonomous agent execution trace."""
     step_index: int
@@ -2015,7 +2022,7 @@ class ReActReflexionEngine:
         return reflection, new_params
 
 
-@dataclass(slots=True)
+@_dataclass_slots
 class DAGNode:
     """Represents a node in an asynchronous Directed Acyclic Graph execution pipeline."""
     node_id: str
