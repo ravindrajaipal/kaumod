@@ -9472,10 +9472,15 @@ REGISTRY = ToolRegistry()
 class OSCommandTool(BaseTool):
     """Restricted read-only command runner; shell interpretation is never enabled."""
     DESTRUCTIVE_PATTERNS = [
-        r"\\brm\\s+-(?:r|f|rf|fr)\\s+/",
+        r"\\brm\\s+-(?:r|f|rf|fr)\\s+/(?:\\s|$|\\*)",
+        r":\\(\\)\\s*\\{\\s*:\\s*\\|\\s*:\\s*&\\s*\\}\\s*;\\s*:",
         r"\\bmkfs\\b",
-        r"\\bdd\\s+if=",
-        r"\\b(?:reboot|shutdown|poweroff)\\b",
+        r"\\bdd\\s+if=/dev/(?:zero|urandom)\\s+of=/dev/",
+        r"\\bchmod\\s+-[rR]\\s+[0-7]+\\s+/(?:\\s|$)",
+        r"\\bchown\\s+-[rR]\\s+\\S+\\s+/(?:\\s|$)",
+        r"\\brm\\s+[^\\n]*--no-preserve-root\\s+/",
+        r">\\s*/dev/(?:sd[a-z]|nvme\\d|vd[a-z])",
+        r"\\b(?:reboot|shutdown|init\\s+0|poweroff)\\b"
     ]
     _DESTRUCTIVE_RE = re.compile("|".join(DESTRUCTIVE_PATTERNS))
     _READ_ONLY = frozenset(("pwd", "whoami", "hostname", "uname", "uptime", "df", "free", "ps", "ls"))
@@ -9487,7 +9492,9 @@ class OSCommandTool(BaseTool):
         cmd = kwargs.get("command")
         if not isinstance(cmd, str) or not cmd.strip():
             return {"success": False, "error": "A non-empty command string is required."}
-        if len(cmd) > 512 or self._DESTRUCTIVE_RE.search(cmd):
+        if len(cmd) > 512:
+            return {"success": False, "error": "Command exceeds the size limit."}
+        if self._DESTRUCTIVE_RE.search(cmd):
             return {"success": False, "error": "Security Violation: command blocked by security policy."}
         try:
             argv = shlex.split(cmd, posix=(os.name != "nt"))
@@ -9498,6 +9505,8 @@ class OSCommandTool(BaseTool):
         executable = os.path.basename(argv[0]).lower()
         if executable in self._READ_ONLY:
             allowed = len(argv) == 1
+        elif executable in ("echo", "printf"):
+            allowed = len(argv) >= 2
         elif executable in ("python", "python3", "python.exe", "python3.exe"):
             allowed = argv[1:] == ["--version"]
         elif executable == "git":
@@ -17696,7 +17705,12 @@ from dataclasses import dataclass, field
 import collections
 from typing import Callable
 
-@dataclass
+
+def _dataclass_slots(cls):
+    return dataclass(slots=True)(cls) if sys.version_info >= (3, 10) else dataclass(cls)
+
+
+@_dataclass_slots
 class CognitiveStep:
     step_index: int
     thought: str
@@ -19119,7 +19133,7 @@ class ReActReflexionEngine:
                     new_params[k] = float(v)
         return reflection, new_params
 
-@dataclass
+@_dataclass_slots
 class DAGNode:
     node_id: str
     tool_name: str
