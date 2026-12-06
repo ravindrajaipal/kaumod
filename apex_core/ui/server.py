@@ -5,7 +5,6 @@ must only listen on loopback and must reject cross-origin browser requests.
 """
 import asyncio
 import http.server
-import ipaddress
 import json
 import os
 import socketserver
@@ -19,6 +18,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from apex_core.brain.orchestrator import Orchestrator
 from apex_core.benchmarks.stress_test_suite import ApexStressBenchmarkSuite
+from apex_core.ui.security import is_loopback_client, is_valid_local_request_host
 
 PORT = int(os.getenv("APEX_PORT", "8080"))
 HOST = os.getenv("APEX_HOST", "127.0.0.1")
@@ -27,13 +27,6 @@ MAX_COMMAND_CHARS = 2000
 UI_DIR = os.path.dirname(os.path.abspath(__file__))
 orchestrator = Orchestrator()
 
-
-def _is_loopback_address(value):
-    """Return True only for literal loopback IP addresses."""
-    try:
-        return ipaddress.ip_address(value).is_loopback
-    except (TypeError, ValueError):
-        return False
 
 
 class ApexHTTPHandler(http.server.SimpleHTTPRequestHandler):
@@ -44,16 +37,14 @@ class ApexHTTPHandler(http.server.SimpleHTTPRequestHandler):
 
     def _local_request_allowed(self):
         client_ip = self.client_address[0] if self.client_address else ""
-        if not _is_loopback_address(client_ip):
+        request_host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin")
+        if not is_loopback_client(client_ip):
             self.send_error(403, "Local access only")
             return False
-        origin = self.headers.get("Origin")
-        if origin:
-            parsed = urlsplit(origin)
-            request_host = self.headers.get("Host", "")
-            if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.netloc.lower() != request_host.lower():
-                self.send_error(403, "Cross-origin request blocked")
-                return False
+        if not is_valid_local_request_host(request_host, origin, PORT):
+            self.send_error(403, "Invalid local Host or cross-origin request")
+            return False
         return True
 
     def _send_json(self, payload, status=200):
@@ -264,7 +255,7 @@ class _ThreadingHTTPServer(socketserver.ThreadingTCPServer):
 
 
 def start_ui_server():
-    if not _is_loopback_address(HOST) or ipaddress.ip_address(HOST).version != 4:
+    if not is_loopback_client(HOST) or ":" in HOST:
         raise ValueError("APEX_HOST must be an IPv4 loopback IP (127.0.0.1). Remote exposure is disabled.")
     with _ThreadingHTTPServer((HOST, PORT), ApexHTTPHandler) as httpd:
         print("[KAUMOD UI] Local-only server at http://" + HOST + ":" + str(PORT))
