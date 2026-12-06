@@ -17696,7 +17696,7 @@ from dataclasses import dataclass, field
 import collections
 from typing import Callable
 
-@dataclass(slots=True)
+@dataclass
 class CognitiveStep:
     step_index: int
     thought: str
@@ -19119,7 +19119,7 @@ class ReActReflexionEngine:
                     new_params[k] = float(v)
         return reflection, new_params
 
-@dataclass(slots=True)
+@dataclass
 class DAGNode:
     node_id: str
     tool_name: str
