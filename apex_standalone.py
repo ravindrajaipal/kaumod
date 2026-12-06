@@ -9472,15 +9472,15 @@ REGISTRY = ToolRegistry()
 class OSCommandTool(BaseTool):
     """Restricted read-only command runner; shell interpretation is never enabled."""
     DESTRUCTIVE_PATTERNS = [
-        r"\\brm\\s+-(?:r|f|rf|fr)\\s+/(?:\\s|$|\\*)",
-        r":\\(\\)\\s*\\{\\s*:\\s*\\|\\s*:\\s*&\\s*\\}\\s*;\\s*:",
-        r"\\bmkfs\\b",
-        r"\\bdd\\s+if=/dev/(?:zero|urandom)\\s+of=/dev/",
-        r"\\bchmod\\s+-[rR]\\s+[0-7]+\\s+/(?:\\s|$)",
-        r"\\bchown\\s+-[rR]\\s+\\S+\\s+/(?:\\s|$)",
-        r"\\brm\\s+[^\\n]*--no-preserve-root\\s+/",
-        r">\\s*/dev/(?:sd[a-z]|nvme\\d|vd[a-z])",
-        r"\\b(?:reboot|shutdown|init\\s+0|poweroff)\\b"
+        r"\brm\s+-(?:r|f|rf|fr)\s+/(?:\s|$|\*)",
+        r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
+        r"\bmkfs\b",
+        r"\bdd\s+if=/dev/(?:zero|urandom)\s+of=/dev/",
+        r"\bchmod\s+-[rR]\s+[0-7]+\s+/(?:\s|$)",
+        r"\bchown\s+-[rR]\s+\S+\s+/(?:\s|$)",
+        r"\brm\s+[^\n]*--no-preserve-root\s+/",
+        r">\s*/dev/(?:sd[a-z]|nvme\d|vd[a-z])",
+        r"\b(?:reboot|shutdown|init\s+0|poweroff)\b"
     ]
     _DESTRUCTIVE_RE = re.compile("|".join(DESTRUCTIVE_PATTERNS))
     _READ_ONLY = frozenset(("pwd", "whoami", "hostname", "uname", "uptime", "df", "free", "ps", "ls"))
